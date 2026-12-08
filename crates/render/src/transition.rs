@@ -3,9 +3,9 @@
 //! the UI toolkit's meshes; this is the headless twin used by the CLI, comparisons and tests.
 
 use deckcraft_anim::{Layer, Source, layer_mesh, transition_frame, uses_slide_parts};
-use deckcraft_model::{Presentation, ShapeId};
+use deckcraft_model::Presentation;
 
-use crate::{Image, RenderOpts, ShapeState, SlidePart, render_blend, render_slide, render_slide_part};
+use crate::{Image, RenderOpts, SlidePart, render_morph, render_slide, render_slide_part};
 
 /// The two slides of a transition rendered as background and content, for the transitions that
 /// move contents over the backgrounds ([`deckcraft_anim::uses_slide_parts`]). `None` parts of the
@@ -73,22 +73,9 @@ pub fn render_transition(pres: &Presentation, index: usize, t: f64, opts: &Rende
     let prev = index.checked_sub(1).filter(|i| pres.slides.get(*i).is_some());
     if kind == "morph"
         && let Some(from) = prev
-        && let Some(a) = pres.slides.get(from)
+        && let Some(image) = render_morph(pres, (from, index), t, copy_opts(opts), &|_| false)
     {
-        let tt = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
-        if tt < 1.0 {
-            let m = deckcraft_anim::morph_frame(pres, a, slide, tt, &|_| false);
-            let f = |id: ShapeId| ShapeState { opacity: m.opacity_of(id), ..Default::default() };
-            let o = RenderOpts { state: Some(&f), ..copy_opts(opts) };
-            let text: Vec<crate::TextMorph> =
-                m.text.iter().map(|x| crate::TextMorph { old: x.old, new: x.new, from: x.from, to: x.to, chars: x.chars, t: m.mix }).collect();
-            let paths: Vec<crate::PathMorph> = m
-                .paths
-                .iter()
-                .map(|x| crate::PathMorph { id: x.id, from: x.from.clone(), from_box: x.from_box, to_box: x.to_box, t: m.mix })
-                .collect();
-            return render_blend(pres, (from, index), m.mix, &m.shapes, &text, &paths, &o);
-        }
+        return image;
     }
     let new = render_slide(pres, index, opts);
     let old = prev.map(|i| render_slide(pres, i, opts));

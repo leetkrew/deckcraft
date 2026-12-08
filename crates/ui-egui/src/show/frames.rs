@@ -2,7 +2,7 @@ use super::render::{
     below_playing_video, hidden_on_entry, part_textures, prefetch_job, preview_job, quad_mesh, render_backdrop, render_frame, render_overlay,
     render_threads,
 };
-use super::{BackKey, Key, Layer, Presentation, RenderOpts, ShapeId, ShapeState, Show, ShowState, Source, state_for};
+use super::{BackKey, Key, Layer, Presentation, RenderOpts, ShapeId, Show, ShowState, Source, state_for};
 use crate::media::MediaHost;
 use craft::behavior::{CanvasView, kurbo};
 use craft::host::Wake;
@@ -504,41 +504,15 @@ fn prepare_transition(
         return;
     }
     let (slide, size) = (frame.key.slide, frame.key.size);
+    let hidden = |id| {
+        let state = state_for(tl, id, 0, 0.0, &[], &[]);
+        !state.visible || state.opacity <= 0.0 || frame.hidden.contains(&id)
+    };
+    let opts = RenderOpts { scale: size.0 as f64 / doc.slide_size.width.max(1.0), size: Some(size), threads: render_threads(), ..Default::default() };
     if tr.kind == "morph"
         && let Some(from) = tr.from
-        && let Some(a) = doc.slides.get(from)
-        && let Some(b) = doc.slides.get(slide)
+        && let Some(image) = deckcraft_render::render_morph(doc, (from, slide), p, opts, &hidden)
     {
-        let hidden = |id| {
-            let state = state_for(tl, id, 0, 0.0, &[], &[]);
-            !state.visible || state.opacity <= 0.0 || frame.hidden.contains(&id)
-        };
-        let morph = deckcraft_anim::morph_frame(doc, a, b, p, &hidden);
-        let state = |id| ShapeState { opacity: morph.opacity_of(id), ..Default::default() };
-        let opts = RenderOpts {
-            scale: size.0 as f64 / doc.slide_size.width.max(1.0),
-            size: Some(size),
-            state: Some(&state),
-            threads: render_threads(),
-            ..Default::default()
-        };
-        let text: Vec<_> = morph
-            .text
-            .iter()
-            .map(|text| deckcraft_render::TextMorph { old: text.old, new: text.new, from: text.from, to: text.to, chars: text.chars, t: morph.mix })
-            .collect();
-        let paths: Vec<_> = morph
-            .paths
-            .iter()
-            .map(|path| deckcraft_render::PathMorph {
-                id: path.id,
-                from: path.from.clone(),
-                from_box: path.from_box,
-                to_box: path.to_box,
-                t: morph.mix,
-            })
-            .collect();
-        let image = deckcraft_render::render_blend(doc, (from, slide), morph.mix, &morph.shapes, &text, &paths, &opts);
         let key = FrameKey::Morph(frame.key.clone(), from);
         put_picture(store, ctx, key.clone(), doc, crate::textures::to_color_image(&image, false));
         frame.morph = Some(key);
@@ -627,26 +601,7 @@ pub(crate) fn paint(frames: &ShowFrames, media: &MediaHost, doc: &Presentation, 
 
 /// Transition layers at `p`; going back exchanges sources while running the departed slide's transition backwards.
 pub(super) fn transition_layers(kind: &str, option: &str, reverse: bool, p: f64, aspect: f64) -> Vec<Layer> {
-    if !reverse {
-        return deckcraft_anim::transition_frame(kind, option, p, aspect);
-    }
-    let mut layers = deckcraft_anim::transition_frame(kind, option, 1.0 - p, aspect);
-    for layer in &mut layers {
-        layer.source = swap_old_new(layer.source);
-    }
-    layers
-}
-
-fn swap_old_new(source: Source) -> Source {
-    match source {
-        Source::Old => Source::New,
-        Source::New => Source::Old,
-        Source::OldBack => Source::NewBack,
-        Source::NewBack => Source::OldBack,
-        Source::OldContent => Source::NewContent,
-        Source::NewContent => Source::OldContent,
-        Source::Black | Source::White => source,
-    }
+    deckcraft_render::show_transition_layers(kind, option, reverse, p, aspect)
 }
 
 #[cfg(test)]
