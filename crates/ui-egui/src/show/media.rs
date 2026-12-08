@@ -6,7 +6,6 @@ use craft::ui::contract::ShowContainer as _;
 use craft::ui::layout_components::Stack;
 use craft::ui::runtime::env::{Env, Word};
 use deckcraft_anim::AnimState;
-use deckcraft_render::inverse_animation_point as inverse_transform_point;
 
 /// The media-host voice for slide transition sounds (no shape has this id).
 pub(crate) const TRANSITION_SOUND: ShapeId = ShapeId(u32::MAX);
@@ -167,6 +166,16 @@ pub(crate) struct Under {
 fn hit_point(point: (f64, f64), shapes: &[PlacedShape], states: &[AnimState], index: usize) -> Option<(f64, f64)> {
     let shape = shapes.get(index)?;
     inverse_transform_point(point, (shape.rect.center().x, shape.rect.center().y), *states.get(index)?)
+}
+
+fn inverse_transform_point(p: (f64, f64), center: (f64, f64), state: AnimState) -> Option<(f64, f64)> {
+    if state.scale_x.abs() <= f64::EPSILON || state.scale_y.abs() <= f64::EPSILON {
+        return None;
+    }
+    let (x, y) = (p.0 - center.0 - state.offset_x, p.1 - center.1 - state.offset_y);
+    let angle = -state.rotate.to_radians();
+    let (x, y) = (x * angle.cos() - y * angle.sin(), x * angle.sin() + y * angle.cos());
+    Some((center.0 + x / state.scale_x, center.1 + y / state.scale_y))
 }
 
 impl Under {

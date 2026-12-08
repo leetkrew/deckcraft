@@ -8,6 +8,7 @@ use deckcraft_render::{self as render, Image, PlacedShape, RenderOpts, ShapeStat
 use serde_json::{Value, json};
 
 mod fade;
+mod playback;
 
 /// Output size, limited to 4K-class frame allocations. The slide is fitted inside this raster.
 #[derive(Clone, Copy)]
@@ -43,7 +44,7 @@ struct SlidePosition {
 
 impl SlidePosition {
     fn shape(&self, timeline: &Timeline, id: ShapeId) -> ShapeState {
-        ShapeState::from_timeline(timeline, id, self.step, self.elapsed, &self.plays, &self.stamps)
+        playback::shape_state(timeline, id, self.step, self.elapsed, &self.plays, &self.stamps)
     }
 }
 
@@ -239,7 +240,7 @@ impl Slideshow {
                         ClickTarget::Shape(id) => s.id == id,
                         ClickTarget::Point(x, y) => {
                             let center = s.rect.center();
-                            render::inverse_animation_point((x, y), (center.x, center.y), animated(s.id))
+                            playback::inverse_animation_point((x, y), (center.x, center.y), animated(s.id))
                                 .is_some_and(|(x, y)| s.rect.x0 <= x && x <= s.rect.x1 && s.rect.y0 <= y && y <= s.rect.y1)
                         }
                         ClickTarget::Background => false,
@@ -403,7 +404,7 @@ impl Slideshow {
         let progress = ((self.now - run.start) / transition_seconds(&run.spec)).clamp(0.0, 1.0);
         if run.spec.kind == "morph"
             && let Some(from) = &run.from
-            && let Some(frame) = render::render_morph(&self.doc, (from.slide, slide), progress, opts(), &|id| {
+            && let Some(frame) = playback::render_morph(&self.doc, (from.slide, slide), progress, opts(), &|id| {
                 let state = state(id);
                 !state.visible || state.opacity <= 0.0
             })
@@ -436,7 +437,7 @@ impl Slideshow {
                 parts,
             }
         });
-        let layers = render::show_transition_layers(&run.spec.kind, &run.spec.option, run.reverse, progress, f64::from(width) / f64::from(height));
+        let layers = playback::transition_layers(&run.spec.kind, &run.spec.option, run.reverse, progress, f64::from(width) / f64::from(height));
         if images.parts.is_none()
             && let Some(frame) = fade::composite(images.old.as_ref(), &images.new, &layers)
         {

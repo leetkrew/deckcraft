@@ -164,9 +164,6 @@ deckcraft-cli mcp --connect 7990 --control-token-file PATH   # drive the running
 deckcraft-cli mcp --automation-read-root DIR --automation-write-root DIR   # confine the headless agent to folders
 ```
 
-Third-party applications can play decks without windows and receive raw RGBA frames from
-`deckcraft-cli slideshow`. See the [headless slideshow protocol](docs/headless-slideshow.md).
-
 ## Roadmap
 
 DeckCraft is in **alpha**. It covers **84% of the features tracked in [`docs/target-app-parity.md`](docs/target-app-parity.md) by breadth** (92% of the core

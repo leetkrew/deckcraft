@@ -1,22 +1,23 @@
-//! Slide show playback helpers shared by the windowed show and headless playback: animated shape
-//! state, pointer hit testing through an animation, Morph frames between visited slides and
-//! transition layers when the show goes backwards.
+//! Playback pieces the windowed show keeps in `deckcraft-ui-egui`, which the engine cannot depend
+//! on: animated shape state, pointer hit testing through an animation, Morph frames between visited
+//! slides and transition layers when the show goes backwards. Built on public renderer and
+//! animation APIs only.
 
 use deckcraft_anim::{AnimState, Layer, Source, StepStamp, Timeline, TriggerPlay};
 use deckcraft_model::{Presentation, ShapeId};
+use deckcraft_render::{self as render, Image, ParaState, PathMorph, RenderOpts, ShapeState, TextMorph};
 
-use crate::{Image, ParaState, PathMorph, RenderOpts, ShapeState, TextMorph, render_blend};
-
-impl ShapeState {
-    /// Resolve a shape and its paragraph builds from the slideshow's ordered playheads.
-    pub fn from_timeline(timeline: &Timeline, id: ShapeId, step: usize, elapsed: f64, plays: &[TriggerPlay], stamps: &[StepStamp]) -> Self {
-        let state = |paragraph| timeline.state_ordered(id, paragraph, step, elapsed, plays, stamps);
-        Self { paras: timeline.paragraph_targets(id).into_iter().map(|p| (p, ParaState::from(state(Some(p))))).collect(), ..Self::from(state(None)) }
+/// A shape and its paragraph builds at the slideshow's ordered playheads.
+pub(super) fn shape_state(timeline: &Timeline, id: ShapeId, step: usize, elapsed: f64, plays: &[TriggerPlay], stamps: &[StepStamp]) -> ShapeState {
+    let state = |paragraph| timeline.state_ordered(id, paragraph, step, elapsed, plays, stamps);
+    ShapeState {
+        paras: timeline.paragraph_targets(id).into_iter().map(|p| (p, ParaState::from(state(Some(p))))).collect(),
+        ..ShapeState::from(state(None))
     }
 }
 
 /// Undo a shape animation relative to its slide-space center for pointer hit testing.
-pub fn inverse_animation_point(p: (f64, f64), center: (f64, f64), state: AnimState) -> Option<(f64, f64)> {
+pub(super) fn inverse_animation_point(p: (f64, f64), center: (f64, f64), state: AnimState) -> Option<(f64, f64)> {
     if state.scale_x.abs() <= f64::EPSILON || state.scale_y.abs() <= f64::EPSILON {
         return None;
     }
@@ -28,7 +29,13 @@ pub fn inverse_animation_point(p: (f64, f64), center: (f64, f64), state: AnimSta
 
 /// Draw a Morph between the two visited slide indices, including non-adjacent slides. `None` once
 /// the Morph has finished (`t` at 1), when the new slide is drawn as it is.
-pub fn render_morph(pres: &Presentation, (from, to): (usize, usize), t: f64, opts: RenderOpts, hidden: &dyn Fn(ShapeId) -> bool) -> Option<Image> {
+pub(super) fn render_morph(
+    pres: &Presentation,
+    (from, to): (usize, usize),
+    t: f64,
+    opts: RenderOpts,
+    hidden: &dyn Fn(ShapeId) -> bool,
+) -> Option<Image> {
     let old = pres.slides.get(from)?;
     let new = pres.slides.get(to)?;
     let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.0 };
@@ -42,11 +49,11 @@ pub fn render_morph(pres: &Presentation, (from, to): (usize, usize), t: f64, opt
         m.text.iter().map(|x| TextMorph { old: x.old, new: x.new, from: x.from, to: x.to, chars: x.chars, t: m.mix }).collect();
     let paths: Vec<PathMorph> =
         m.paths.iter().map(|x| PathMorph { id: x.id, from: x.from.clone(), from_box: x.from_box, to_box: x.to_box, t: m.mix }).collect();
-    Some(render_blend(pres, (from, to), m.mix, &m.shapes, &text, &paths, &opts))
+    Some(render::render_blend(pres, (from, to), m.mix, &m.shapes, &text, &paths, &opts))
 }
 
 /// Transition layers at `p`; going back exchanges sources while running the departed slide's transition backwards.
-pub fn show_transition_layers(kind: &str, option: &str, reverse: bool, p: f64, aspect: f64) -> Vec<Layer> {
+pub(super) fn transition_layers(kind: &str, option: &str, reverse: bool, p: f64, aspect: f64) -> Vec<Layer> {
     if !reverse {
         return deckcraft_anim::transition_frame(kind, option, p, aspect);
     }
